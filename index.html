@@ -1,0 +1,549 @@
+```html
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breasla Aventurierilor - Animație</title>
+    <!-- Tailwind CSS pentru layout curat și responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Inter', sans-serif;
+            color: #e5e7eb;
+            user-select: none;
+        }
+
+        /* Canvas principal pe tot ecranul */
+        #anim-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* Ecranul minimal de încărcare când nu există încă o poză */
+        .drop-overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #000000;
+            z-index: 20;
+            transition: opacity 0.25s ease;
+        }
+
+        .drop-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .drop-box {
+            border: 1px dashed rgba(255, 255, 255, 0.25);
+            border-radius: 1.25rem;
+            padding: 2.5rem 3rem;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+            max-width: 90vw;
+        }
+
+        .drop-box:hover,
+        .drop-box.drag-over {
+            border-color: rgba(255, 255, 255, 0.65);
+            background-color: rgba(255, 255, 255, 0.04);
+            transform: scale(1.01);
+        }
+
+        /* Bara discretă din colțul din dreapta-jos */
+        .corner-toolbar {
+            position: fixed;
+            right: 1rem;
+            bottom: 1rem;
+            z-index: 30;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.4rem;
+            border-radius: 0.9rem;
+            background: rgba(14, 14, 18, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            opacity: 0.35;
+            transition: opacity 0.25s ease, background 0.25s ease;
+        }
+
+        .corner-toolbar:hover,
+        .corner-toolbar:focus-within,
+        .corner-toolbar.force-visible {
+            opacity: 1;
+            background: rgba(14, 14, 18, 0.88);
+        }
+
+        .tb-btn {
+            font-size: 0.78rem;
+            font-weight: 500;
+            padding: 0.45rem 0.75rem;
+            border-radius: 0.6rem;
+            border: 1px solid transparent;
+            background: rgba(255, 255, 255, 0.05);
+            color: #e5e7eb;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            white-space: nowrap;
+        }
+
+        .tb-btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+        }
+
+        .tb-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .tb-btn.active {
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+        }
+
+        .tb-btn.primary {
+            background: rgba(240, 192, 134, 0.18);
+            border-color: rgba(240, 192, 134, 0.4);
+            color: #fde68a;
+        }
+
+        .tb-btn.primary:hover:not(:disabled) {
+            background: rgba(240, 192, 134, 0.3);
+            color: #fef3c7;
+        }
+
+        /* Panoul de efecte opționale (ascuns implicit) */
+        .effects-panel {
+            position: fixed;
+            right: 1rem;
+            bottom: 4.5rem;
+            z-index: 30;
+            width: min(280px, calc(100vw - 2rem));
+            padding: 1rem;
+            border-radius: 1rem;
+            background: rgba(12, 12, 16, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.75);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        .effects-panel.hidden {
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+        }
+
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.45rem 0;
+            font-size: 0.82rem;
+            color: #d1d5db;
+            cursor: pointer;
+        }
+
+        .toggle-row input[type="checkbox"] {
+            width: 1rem;
+            height: 1rem;
+            accent-color: #f0c086;
+            cursor: pointer;
+        }
+
+        .panel-select {
+            width: 100%;
+            margin-top: 0.3rem;
+            padding: 0.42rem 0.6rem;
+            border-radius: 0.5rem;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f3f4f6;
+            font-size: 0.8rem;
+            outline: none;
+        }
+
+        .panel-select option {
+            background: #111115;
+            color: #f3f4f6;
+        }
+
+        /* Indicator de înregistrare video */
+        .recording-badge {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 40;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.45rem 0.85rem;
+            border-radius: 9999px;
+            background: rgba(220, 38, 38, 0.18);
+            border: 1px solid rgba(248, 113, 113, 0.45);
+            color: #fecaca;
+            font-size: 0.78rem;
+            font-weight: 500;
+            backdrop-filter: blur(8px);
+        }
+
+        .recording-badge.hidden {
+            display: none;
+        }
+
+        .rec-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background: #ef4444;
+            animation: pulseDot 1s ease-in-out infinite;
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* Mesaj discret (toast) */
+        .toast {
+            position: fixed;
+            top: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 50;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            background: rgba(24, 24, 30, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #f3f4f6;
+            font-size: 0.8rem;
+            transition: opacity 0.25s ease;
+        }
+
+        .toast.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        @media (max-width: 640px) {
+            .corner-toolbar {
+                left: 0.75rem;
+                right: 0.75rem;
+                bottom: 0.75rem;
+                justify-content: center;
+                opacity: 0.65;
+            }
+            .effects-panel {
+                left: 0.75rem;
+                right: 0.75rem;
+                width: auto;
+                bottom: 4.9rem;
+            }
+            .tb-btn {
+                font-size: 0.72rem;
+                padding: 0.4rem 0.62rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Input ascuns pentru selectarea imaginii originale -->
+    <input type="file" id="file-input" accept="image/*" class="hidden">
+
+    <!-- Canvas-ul principal pe care se randează animația curată -->
+    <canvas id="anim-canvas"></canvas>
+
+    <!-- Ecran de start minimal (vizibil doar cât timp nu a fost încărcată o poză) -->
+    <div class="drop-overlay" id="drop-overlay">
+        <div class="drop-box" id="drop-box" role="button" tabindex="0" aria-label="Încarcă poza originală">
+            <svg class="mx-auto mb-3 h-10 w-10 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+            <p class="text-base font-medium text-white">Încarcă poza originală</p>
+            <p class="mt-1 text-xs text-gray-400">Apasă aici sau trage imaginea pe ecran</p>
+        </div>
+    </div>
+
+    <!-- Indicator de înregistrare video -->
+    <div class="recording-badge hidden" id="recording-badge">
+        <span class="rec-dot"></span>
+        <span id="recording-text">Se înregistrează... 0%</span>
+    </div>
+
+    <!-- Mesaj discret de stare -->
+    <div class="toast hidden" id="toast"></div>
+
+    <!-- Panoul de efecte opționale (ascuns implicit, toate efectele OFF) -->
+    <aside class="effects-panel hidden" id="effects-panel" aria-label="Efecte opționale">
+        <div class="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-300">Efecte opționale</span>
+            <button type="button" id="btn-close-effects" class="text-xs text-gray-400 hover:text-white">Închide</button>
+        </div>
+
+        <label class="toggle-row">
+            <span>Particule</span>
+            <input type="checkbox" id="opt-particles">
+        </label>
+        <label class="toggle-row">
+            <span>Aură / Glow</span>
+            <input type="checkbox" id="opt-aura">
+        </label>
+        <label class="toggle-row">
+            <span>Reflexie / Shine</span>
+            <input type="checkbox" id="opt-shine">
+        </label>
+        <label class="toggle-row">
+            <span>Efect 3D la mouse</span>
+            <input type="checkbox" id="opt-tilt">
+        </label>
+        <label class="toggle-row">
+            <span>Tremur / Shake la impact</span>
+            <input type="checkbox" id="opt-shake">
+        </label>
+
+        <div class="mt-3 border-t border-white/10 pt-3">
+            <label for="opt-style" class="block text-xs text-gray-400">Stil animație</label>
+            <select id="opt-style" class="panel-select">
+                <option value="smooth" selected>Simplu / Lin</option>
+                <option value="impact">Impact 3D</option>
+                <option value="fade">Fade In</option>
+                <option value="float">Plutire</option>
+            </select>
+        </div>
+
+        <div class="mt-3">
+            <label for="opt-duration" class="block text-xs text-gray-400">Durată export video</label>
+            <select id="opt-duration" class="panel-select">
+                <option value="3">3 secunde</option>
+                <option value="5" selected>5 secunde</option>
+                <option value="8">8 secunde</option>
+            </select>
+        </div>
+    </aside>
+
+    <!-- Bara discretă din colț -->
+    <nav class="corner-toolbar" id="corner-toolbar" aria-label="Controale">
+        <button type="button" class="tb-btn" id="btn-load">Încarcă poza</button>
+        <button type="button" class="tb-btn" id="btn-replay">Reia</button>
+        <button type="button" class="tb-btn primary" id="btn-download">Descarcă video</button>
+        <button type="button" class="tb-btn" id="btn-effects">Efecte</button>
+    </nav>
+
+    <script>
+        (function () {
+            const canvas = document.getElementById('anim-canvas');
+            const ctx = canvas.getContext('2d');
+            const fileInput = document.getElementById('file-input');
+            const dropOverlay = document.getElementById('drop-overlay');
+            const dropBox = document.getElementById('drop-box');
+            const cornerToolbar = document.getElementById('corner-toolbar');
+            const effectsPanel = document.getElementById('effects-panel');
+            const recordingBadge = document.getElementById('recording-badge');
+            const recordingText = document.getElementById('recording-text');
+            const toastEl = document.getElementById('toast');
+
+            const btnLoad = document.getElementById('btn-load');
+            const btnReplay = document.getElementById('btn-replay');
+            const btnDownload = document.getElementById('btn-download');
+            const btnEffects = document.getElementById('btn-effects');
+            const btnCloseEffects = document.getElementById('btn-close-effects');
+
+            // Controale efecte (toate OFF implicit)
+            const optParticles = document.getElementById('opt-particles');
+            const optAura = document.getElementById('opt-aura');
+            const optShine = document.getElementById('opt-shine');
+            const optTilt = document.getElementById('opt-tilt');
+            const optShake = document.getElementById('opt-shake');
+            const optStyle = document.getElementById('opt-style');
+            const optDuration = document.getElementById('opt-duration');
+
+            // Stare aplicație
+            let sourceImage = null;
+            let animStartTime = performance.now();
+            let isRecording = false;
+            let mouseX = 0; // -1 .. 1
+            let mouseY = 0; // -1 .. 1
+            let smoothMouseX = 0;
+            let smoothMouseY = 0;
+
+            // Rezoluție internă HD clară pentru afișare și export video
+            const EXPORT_W = 1280;
+            const EXPORT_H = 720;
+            canvas.width = EXPORT_W;
+            canvas.height = EXPORT_H;
+
+            // Particule (create dar folosite doar dacă opțiunea este bifată)
+            const particles = [];
+            const PARTICLE_COUNT = 55;
+            function createParticle(randomY = false) {
+                const isBronze = Math.random() > 0.45;
+                return {
+                    x: Math.random() * EXPORT_W,
+                    y: randomY ? Math.random() * EXPORT_H : EXPORT_H + 12,
+                    size: Math.random() * 2.8 + 1,
+                    speedY: Math.random() * 0.9 + 0.35,
+                    speedX: (Math.random() - 0.5) * 0.4,
+                    alpha: Math.random() * 0.65 + 0.2,
+                    color: isBronze ? '240, 192, 134' : '226, 232, 240',
+                    phase: Math.random() * Math.PI * 2
+                };
+            }
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                particles.push(createParticle(true));
+            }
+
+            let toastTimer = null;
+            function showToast(msg) {
+                toastEl.textContent = msg;
+                toastEl.classList.remove('hidden');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toastEl.classList.add('hidden');
+                }, 2600);
+            }
+
+            // Încărcare imagine din fișier
+            function handleFile(file) {
+                if (!file || !file.type.startsWith('image/')) {
+                    showToast('Te rog selectează un fișier de tip imagine.');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        sourceImage = img;
+                        dropOverlay.classList.add('hidden');
+                        replayAnimation();
+                    };
+                    img.onerror = () => {
+                        showToast('Nu s-a putut încărca imaginea.');
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+
+            function replayAnimation() {
+                animStartTime = performance.now();
+            }
+
+            // Funcții de easing
+            function easeOutCubic(t) {
+                return 1 - Math.pow(1 - t, 3);
+            }
+            function easeOutBack(t) {
+                const c1 = 1.70158;
+                const c3 = c1 + 1;
+                return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+            }
+
+            // Evenimente încărcare & drag-and-drop
+            btnLoad.addEventListener('click', () => fileInput.click());
+            dropBox.addEventListener('click', () => fileInput.click());
+            dropBox.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInput.click();
+                }
+            });
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    handleFile(e.target.files[0]);
+                }
+                fileInput.value = '';
+            });
+
+            ['dragenter', 'dragover'].forEach((evt) => {
+                window.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    dropBox.classList.add('drag-over');
+                });
+            });
+            ['dragleave', 'drop'].forEach((evt) => {
+                window.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    dropBox.classList.remove('drag-over');
+                });
+            });
+            window.addEventListener('drop', (e) => {
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            // Reia animația
+            btnReplay.addEventListener('click', () => {
+                if (!sourceImage) {
+                    fileInput.click();
+                    return;
+                }
+                replayAnimation();
+            });
+
+            // Deschide/închide panoul de efecte
+            function toggleEffects(forceState) {
+                const isOpen = !effectsPanel.classList.contains('hidden');
+                const nextState = typeof forceState === 'boolean' ? forceState : !isOpen;
+                effectsPanel.classList.toggle('hidden', !nextState);
+                btnEffects.classList.toggle('active', nextState);
+                cornerToolbar.classList.toggle('force-visible', nextState);
+            }
+            btnEffects.addEventListener('click', () => toggleEffects());
+            btnCloseEffects.addEventListener('click', () => toggleEffects(false));
+
+            // Reia animația la schimbarea stilului
+            optStyle.addEventListener('change', replayAnimation);
+
+            // Poziție mouse pentru efectul 3D opțional
+            window.addEventListener('mousemove', (e) => {
+                mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+                mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+            });
+            window.addEventListener('mouseleave', () => {
+                mouseX = 0;
+                mouseY = 0;
+            });
+
+            // Export video (.webm) direct de pe canvas
+            btnDownload.addEventListener('click', () => {
+                if (!sourceImage) {
+                    showToast('Încarcă mai întâi poza originală.');
+                    fileInput.click();
+                    return;
+                }
+                if (isRecording) return;
+
+                if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+                    showToast('Browserul tău nu suportă exportul video direct.');
+                    return;
+                }
+
+                const durationSec = parseInt(optDuration.value, 10) || 5;
+           
